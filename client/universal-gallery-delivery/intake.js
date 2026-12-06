@@ -1,4 +1,5 @@
 export const generatedEvent = 'universal-gallery:generated';
+export const isStarMapSource = id => id === 'starmap' || id === 'starmap-illust';
 export const maxFileBytes = 20 * 1024 * 1024;
 const extension = /\.(png|jpe?g|webp|gif)$/i;
 const sourceId = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
@@ -54,14 +55,14 @@ export function normalizeGenerated(detail, origin) {
             role: image.role ?? detail.role, chatId: image.chatId ?? detail.chatId, kind: 'generated',
         }, origin);
         // StarMap's built-in bridge reads only the archive's current visible images.
-        return record && record.source !== 'starmap' ? [record] : [];
+        return record && !isStarMapSource(record.source) ? [record] : [];
     });
 }
 
 export function normalizedFolder(input) {
     const source = normalizeSource(input?.source, input?.sourceLabel);
     const folder = typeof input?.folder === 'string' ? input.folder.trim() : '';
-    if (!source || ['bai', 'starmap', 'manual'].includes(source.id) || !folder || folder.split('/').length > 8
+    if (!source || (isStarMapSource(source.id) || ['bai', 'manual'].includes(source.id)) || !folder || folder.split('/').length > 8
         || !folder.split('/').every(safePart) || folder.split('/').includes('柏宝绘_画师串')) return null;
     return { folder, source: source.id, sourceLabel: source.label,
         role: (typeof input.role === 'string' && input.role.trim().slice(0, 255)) || folder.split('/').at(-1) };

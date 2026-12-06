@@ -2,7 +2,7 @@ import { watch } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { imagePath, mergeImages, normalizeImage, normalizedFolder } from './intake.mjs';
+import { imagePath, isStarMapSource, mergeImages, normalizeImage, normalizedFolder } from './intake.mjs';
 import {
     collectTrackedMarks, clearsReceiptAfterDelete, forgetCleanup, markedDispatches, pinMarkedRoutes,
     readyForCleanup, rememberSentForCleanup, roleDistributionTarget,
@@ -80,7 +80,7 @@ export function createLibrary({ storageDirectory, active, validateFile, deliver,
             throw failure(400, '每次请提交 1 至 100 张图片。');
         }
         const candidates = request.images.map(item => normalizeImage(item, localOrigin))
-            .filter(item => item && ['generated', 'manual'].includes(item.kind));
+            .filter(item => item && !isStarMapSource(item.source) && ['generated', 'manual'].includes(item.kind));
         const incoming = await verified(user, candidates);
         const state = await load(user);
         const merged = mergeImages(state.images, incoming);
@@ -133,7 +133,7 @@ export function createLibrary({ storageDirectory, active, validateFile, deliver,
             if (existing?.chatId === record.chatId) incoming.push(existing);
             else incoming.push(...await verified(user, [record]));
         }
-        const images = mergeImages(state.images.filter(image => image.source !== 'starmap'), incoming).images;
+        const images = mergeImages(state.images.filter(image => !isStarMapSource(image.source)), incoming).images;
         if (JSON.stringify(images) !== JSON.stringify(state.images)) {
             state.images = images;
             state.revision++;
@@ -239,7 +239,8 @@ export function createLibrary({ storageDirectory, active, validateFile, deliver,
         const cleaned = new Set();
         const receipts = [];
         for (const image of readyForCleanup(queue, state.queues, target)) {
-            if (exclusions.has(image.src) || !image.confirmedId) continue;
+            if (exclusions.has(image.src) || !image.confirmedId || (isStarMapSource(image.source)
+                && !state.images.some(item => item.source === 'starmap' && item.src === image.src))) continue;
             const current = await context.receipt(target, image);
             if (current.messageId !== image.confirmedId || current.pending) continue;
             const absolute = await resolvePath(state.user, image);
@@ -265,7 +266,7 @@ export function createLibrary({ storageDirectory, active, validateFile, deliver,
         const archivePaths = new Set(state.images.filter(image => image.source === "starmap").map(image => image.src));
         let changed = false;
         const commit = async () => { state.revision++; state.queueRevision++; await save(state); };
-        const generated = state.images.filter(image => image.kind !== 'manual');
+        const generated = state.images.filter(image => image.kind !== 'manual' && image.source !== 'starmap-illust');
         for (const queue of state.queues) if (queue.enabled && collectTrackedMarks(queue, generated, excluded)) changed = true;
         if (changed) await commit();
         const activeQueues = state.queues.filter(queue => queue.enabled);
@@ -273,7 +274,7 @@ export function createLibrary({ storageDirectory, active, validateFile, deliver,
             const completed = new Set();
             const candidates = [];
             for (const image of queue.images) {
-                if (excluded.has(image.src) || (image.source === 'starmap' && !archivePaths.has(image.src)) || (routePaths && !routePaths.has(image.src))) continue;
+                if (excluded.has(image.src) || (isStarMapSource(image.source) && !archivePaths.has(image.src)) || (routePaths && !routePaths.has(image.src))) continue;
                 const receipt = await processor.receipt(target, image);
                 if (receipt.uploaded && !receipt.pending) completed.add(image.src);
                 else if (!receipt.pending && !receipt.unreadable) candidates.push(image);

@@ -1,4 +1,4 @@
-import { generatedEvent, imageReference, mergeImages, normalizeGenerated, normalizeImage, normalizedFolder } from './intake.js';
+import { generatedEvent, imageReference, isStarMapSource, mergeImages, normalizeGenerated, normalizeImage, normalizedFolder } from './intake.js';
 import { imageHash, maxImageBytes, signatureMatches } from './browser-delivery.js';
 
 const api = '/api/plugins/universal-gallery-delivery/library';
@@ -25,7 +25,7 @@ export function createIntake({ request, account, onChange, onError, origin = loc
         serial = next.catch(() => {});
         return next;
     };
-    const images = () => mergeImages(server?.images ?? [], local()).images.filter(image => image.source !== 'starmap');
+    const images = () => mergeImages(server?.images ?? [], local()).images.filter(image => !isStarMapSource(image.source));
     const state = () => ({ available: Boolean(server), images: images(), folders: server?.folders ?? [], status: server?.status ?? '' });
     const publish = () => onChange?.(state());
 

@@ -1,8 +1,8 @@
 import { connectBrowserDelivery, galleryImagePath, galleryThemeKey, maxShareImages, unboundWebhook } from './browser-delivery.js';
 import { attachedRole, explicitRoleTarget, galleryRoles, gallerySource, isBaiFolder, matchingRole, matchingRoleTarget, matchingTarget, roleName } from './role-routing.js';
 import { createIntake } from './intake-browser.js';
-import { mergeImages } from './intake.js';
-import { starmapChatGallery } from './starmap-gallery.js';
+import { isStarMapSource, mergeImages } from './intake.js';
+import { isStarPortNotice, starMapImageEvent, starmapChatGallery } from './starmap-gallery.js';
 import { openQQSharePage } from './qq-share-bridge.js';
 import { imageSourceLabel, installedImageSourceOptions } from './image-sources.js';
 import { addMarks, cancelDisabledCleanup, clearMarks, clearsReceiptAfterDelete, collectTrackedMarks, excludeMarkedImage, forgetCleanup, groupMarkedDestinations, markedDestination, markedDispatches, marksFor, pinMarkedRoutes, planMarkedBatch, readyForCleanup, rememberSentForCleanup, removeTrackedRule, roleDistributionTarget, trackRole } from './marked-queues.js';
@@ -479,6 +479,7 @@ export async function mount() {
     let sourceOptions = [];
     let queueTimer;
     let archiveTimer;
+    let archiveRevision = 0;
 
     let updatingPending = false;
 
@@ -504,6 +505,7 @@ export async function mount() {
         if (main.open && !state.loading) {
             updateRoleOptions();
             renderGallery();
+            renderSelection();
         }
         if (dialogs.intake.open) renderIntake();
     }
@@ -540,17 +542,23 @@ export async function mount() {
 
     async function updateArchive() {
         const context = globalThis.SillyTavern.getContext();
-        const chat = context.getCurrentChatId?.();
+        const revision = ++archiveRevision;
+        const chat = context.getCurrentChatId?.() ?? context.chatId;
         const chatId = typeof chat === 'string' || typeof chat === 'number'
             ? JSON.stringify([context.groupId || '', context.characterId ?? '', chat]) : '';
         let readable = false;
         const pictures = chatId ? await starmapChatGallery({ context, onRead: () => { readable = true; } }).catch(() => []) : [];
         const latest = globalThis.SillyTavern.getContext();
-        if (chat !== latest.getCurrentChatId?.() || context.chat !== latest.chat) return;
+        if (revision !== archiveRevision || chat !== (latest.getCurrentChatId?.() ?? latest.chatId)
+            || context.chat !== latest.chat) return;
         if (!readable && chatId) return;
         const role = context.groupId ? String(context.groupId) : currentChatRole();
+        const available = new Set(pictures.map(image => image.src));
+        for (const [src, selected] of state.selected) {
+            if (selected.source === 'starmap' && !available.has(src)) state.selected.delete(src);
+        }
         archiveImages = pictures.map(image => ({ ...image, role: role || roleName(image.folder, 'starmap'),
-            source: 'starmap', sourceLabel: '星航仪', kind: 'generated', chatId }));
+            source: 'starmap', sourceLabel: sourceOptions.find(([id]) => id === 'starmap')?.[1] ?? '星航仪', kind: 'generated', chatId }));
         redrawIntake();
         try { await intake?.archive(archiveImages, chatId || '@no-active-chat'); } finally { kickQueue(); }
     }
@@ -2080,7 +2088,8 @@ export async function mount() {
         const visibleTargets = availableMarkedTargets();
         const routes = byRole ? groupMarkedDestinations(visibleTargets, queue?.images ?? []) : null;
         const rules = (queue?.rules ?? []).map(rule => {
-            const title = `${rule.role || '全部角色'} · ${rule.source === 'all' ? '全部来源' : (state.images.find(image => image.source === rule.source)?.sourceLabel ?? imageSourceLabel(rule.source))}`;
+            const title = `${rule.role || '全部角色'} · ${rule.source === 'all' ? '全部来源' : (state.images.find(image => image.source === rule.source)?.sourceLabel
+                ?? imageSourceLabel(isStarMapSource(rule.source) ? 'starmap' : rule.source))}`;
             const row = make('li');
             const controls = make('div', 'ugd-marked-rule-controls');
             const label = make('label', 'ugd-muted');
@@ -2261,7 +2270,7 @@ export async function mount() {
         let deleteMediaFromServer;
         for (const { target, queue } of active) {
             if (interrupted()) break;
-            const candidates = readyForCleanup(queue, queues, target).filter(image => image.source !== 'starmap' || currentStarMap.has(image.src));
+            const candidates = readyForCleanup(queue, queues, target).filter(image => !isStarMapSource(image.source) || currentStarMap.has(image.src));
             if (!candidates.length) continue;
             const includeKeys = candidates.some(image => clearsReceiptAfterDelete(queue, image));
             const checked = await delivery.findUploaded(candidates.map(image => ({ image, target })), includeKeys);
@@ -2498,6 +2507,7 @@ export async function mount() {
     for (const name of ['CHAT_CHANGED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'IMAGE_SWIPED', 'CHARACTER_MESSAGE_RENDERED']) {
         if (context.eventTypes?.[name]) context.eventSource?.on(context.eventTypes[name], archiveChanged);
     }
+    window.addEventListener(starMapImageEvent, event => { if (isStarPortNotice(event.detail)) archiveChanged(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { archiveChanged(); kickQueue(); } });
     main.addEventListener('close', kickQueue);
     void prepareIntake().then(updateArchive).catch(intakeError);

@@ -11,7 +11,7 @@ import { imagePath } from './intake.mjs';
 
 export const info = {
     id: 'universal-gallery-delivery',
-    version: '1.0.0',
+    version: '1.0.1',
     name: '通用图库投递',
     description: '将图库中选中的图片发到指定的 Discord 帖子。',
 };

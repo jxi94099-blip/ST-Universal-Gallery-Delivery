@@ -24,6 +24,9 @@ test('common producer events accept only final same-origin saved image outputs',
             { kind: 'generated-output', src: '/user/images/%2e%2e/results/5.png' },
             { kind: 'generated-output', src: '/user/images/results%2F5.png' },
         ] }, origin);
+    assert.deepEqual(normalizeGenerated({ version: 1, sourceId: 'starmap-illust', sourceLabel: '星绘',
+        images: [{ kind: 'generated-output', src: image(1).src }],
+    }, origin), []);
     assert.deepEqual(sources, [{ ...image(1), folder: 'results', fileName: '1.png', source: 'other-plugin', sourceLabel: '其他生图插件', chatId: '' }]);
 });
 
