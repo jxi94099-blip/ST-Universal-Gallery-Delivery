@@ -4,26 +4,48 @@
 
 ## 安装
 
-### 用仓库地址安装
+- [安装或更新 VPS 服务端](#vps-服务端)
+- [下载 VPS 服务端 ZIP（1.0.1）](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-vps-1.0.1.zip)
 
-在酒馆打开「扩展 → 安装扩展」，粘贴这个地址。安装后刷新，从魔法棒打开「通用图库投递」。
+### 前端扩展
+
+在酒馆打开「扩展 → 安装扩展」，粘贴下面的仓库地址。安装后刷新页面，从魔法棒打开「通用图库投递」。已安装的用户在扩展列表点「更新」。
 
 ```text
 https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery
 ```
 
-Luker 支持从「服务端插件」面板使用同一个仓库地址安装 VPS 服务端。安装到服务端插件目录后启用 enableServerPlugins 并重启酒馆。只用浏览器直连时，安装前端即可。
+浏览器直连发送装前端就够了。使用 VPS 发送、监听服务器成品目录或关页后按规则发送时，再安装配套的 VPS 服务端。
 
-### 用下载包安装
+### VPS 服务端
 
-[下载 1.0.1 安装包](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/tag/v1.0.1)
+**Luker 用 Git 安装（推荐）**
 
-1. 将前端包内的 universal-gallery-delivery 目录放进酒馆正在使用的第三方扩展目录。支持「导入本地扩展包」的客户端也可以直接导入前端包。刷新酒馆页面后从魔法棒打开。
-2. 浏览器直连可以直接使用。需要监听 VPS 上的成品目录、关页后执行既有规则或从 VPS 连接 Discord 时，安装同版本的服务端插件。
-3. 在同一台服务器上解压完整项目。运行 node install-server.cjs "/酒馆根目录"，Docker 环境请使用酒馆容器能访问的路径。Windows 也可双击 Install-Server.cmd 选择酒馆目录。安装器复制插件并在必要时启用 enableServerPlugins，随后重启酒馆。也可以将服务端包内的 universal-gallery-delivery 目录放进酒馆的 plugins 目录，并确认 config.yaml 中 enableServerPlugins 为 true。
-4. 打开「发送网络」，按需选择「浏览器直连」「经 VPS 发送」或「管理员转发」。使用个人 VPS 发送时，在扩展里填自己的 Webhook 就能添加或新建帖子。管理员转发使用服务端已经为该账号配置的帖子，安装器额外附带 --managed 参数，可配置一个管理员目标。
+1. 用管理员账号打开「账户 → 用户管理 → 服务端插件」。
+2. 在「Git 仓库地址」粘贴下面的链接，点「安装」。如果已经通过 Git 安装了通用图库投递，在对应条目点「更新」即可。
 
-转发路径沿用当前酒馆的地址和端口。直接在 HTTP 上使用个人 VPS 时，扩展使用酒馆提供的配套加密接口提交 Webhook。运行该服务端的 VPS 能访问 Discord 才能发送。
+   ```text
+   https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery
+   ```
+
+3. 确认酒馆的 `config.yaml` 中已设置 `enableServerPlugins: true`，然后重启 Luker 后端。Docker 部署时重启 Luker 容器即可。
+4. 刷新酒馆页面，打开「魔法棒 → 通用图库投递 → 发送网络」，选择「经 VPS 发送」并保存。之后可以在插件里用自己的 Webhook 添加或新建 Discord 帖子。
+
+**原生 SillyTavern 或手动安装**
+
+1. 下载 [1.0.1 VPS 服务端 ZIP](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-vps-1.0.1.zip)，将里面的 `universal-gallery-delivery` 文件夹放进酒馆根目录的 `plugins/`。
+2. 手动更新时，用解压出来的程序文件覆盖同名插件目录里的文件，并保留 `data/`。
+3. 确认 `config.yaml` 中已设置 `enableServerPlugins: true`，重启酒馆后端。在通用图库投递里选择「经 VPS 发送」。
+
+也可以下载完整项目，在 VPS 上运行 `node install-server.cjs "/酒馆根目录"`。Windows 可以双击 `Install-Server.cmd`。有管理员统一维护目标帖子的需求时，安装器支持 `--managed`。
+
+### 安装包
+
+- [前端扩展 ZIP](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-extension-1.0.1.zip)适合支持导入本地扩展包的客户端，也可以将包内文件夹放进第三方扩展目录。
+- [VPS 服务端 ZIP](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-vps-1.0.1.zip)用于手动安装或更新服务端。
+- [完整项目与服务端安装器](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-1.0.1.zip)
+
+转发沿用当前酒馆的地址和端口。通过 HTTP 使用个人 VPS 发送时，扩展使用配套的加密接口提交 Webhook。VPS 需要能连接 Discord。
 
 ## 收图
 
