@@ -2,7 +2,7 @@ import { connectBrowserDelivery, galleryImagePath, galleryThemeKey, maxShareImag
 import { attachedRole, explicitRoleTarget, galleryRoles, gallerySource, isBaiFolder, matchingRole, matchingRoleTarget, matchingTarget, roleName } from './role-routing.js';
 import { createIntake } from './intake-browser.js';
 import { isStarMapSource, mergeImages } from './intake.js';
-import { isStarPortNotice, starMapImageEvent, starmapChatGallery } from './starmap-gallery.js';
+import { isStarPortNotice, starMapImageEvent, starMapChatIdentity, starMapReadNotice, starmapChatGallery } from './starmap-gallery.js';
 import { openQQSharePage } from './qq-share-bridge.js';
 import { imageSourceLabel, installedImageSourceOptions } from './image-sources.js';
 import { addMarks, cancelDisabledCleanup, clearMarks, clearsReceiptAfterDelete, collectTrackedMarks, excludeMarkedImage, forgetCleanup, groupMarkedDestinations, markedDestination, markedDispatches, marksFor, pinMarkedRoutes, planMarkedBatch, readyForCleanup, rememberSentForCleanup, removeTrackedRule, roleDistributionTarget, trackRole } from './marked-queues.js';
@@ -300,14 +300,6 @@ async function fetchGallery(onlyRoles, signal) {
     // TavernHelper exposes chat data but has no user-image listing interface.
     const timeout = ms => signal && typeof AbortSignal.any === 'function'
         ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : signal ?? AbortSignal.timeout(ms);
-    const context = globalThis.SillyTavern.getContext();
-    const chatRole = context.groupId ? String(context.groupId) : currentChatRole();
-    const activeChat = () => {
-        const current = globalThis.SillyTavern.getContext();
-        return current.getCurrentChatId?.() ?? current.chat;
-    };
-    const chatId = activeChat();
-    const chatGallery = starmapChatGallery({ context }).catch(() => []);
     const folders = await request('/api/images/folders', { method: 'POST', data: {}, signal: timeout(65_000) });
     if (!Array.isArray(folders)) throw new Error('酒馆返回了无法读取的图库目录。');
     const roleFolders = folders.filter(folder => isBaiFolder(folder)
@@ -338,23 +330,6 @@ async function fetchGallery(onlyRoles, signal) {
                     continue;
                 }
                 images.push({ folder, fileName, src, source, role: roleName(folder, source) });
-            }
-        });
-    }
-    if (signal?.aborted) throw signal.reason;
-    const archive = await chatGallery;
-    const chatImages = (chatId === activeChat() ? archive : []).map(image => ({
-        ...image, source: 'starmap', role: chatRole || roleName(image.folder, 'starmap'),
-    })).filter(image => !onlyRoles || onlyRoles.has(image.role) || onlyRoles.has(image.folder));
-    for (let offset = 0; offset < chatImages.length; offset += 5) {
-        if (signal?.aborted) throw signal.reason;
-        const batch = chatImages.slice(offset, offset + 5);
-        const checks = await Promise.allSettled(batch.map(image => fetch(image.src, {
-            method: 'HEAD', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: timeout(8_000),
-        })));
-        checks.forEach((check, index) => {
-            if (check.status === 'fulfilled' && check.value.ok && /^image\//i.test(check.value.headers.get('content-type') ?? '')) {
-                images.push(batch[index]);
             }
         });
     }
@@ -459,6 +434,7 @@ export async function mount() {
     let delivery;
     let deliveryConnection;
     let settingsRequest;
+    let starMapStatus;
     let backgroundQueue;
     let previewImages = [];
     let previewIndex = -1;
@@ -480,6 +456,7 @@ export async function mount() {
     let queueTimer;
     let archiveTimer;
     let archiveRevision = 0;
+    let renderedStarMapChat;
 
     let updatingPending = false;
 
@@ -543,15 +520,17 @@ export async function mount() {
     async function updateArchive() {
         const context = globalThis.SillyTavern.getContext();
         const revision = ++archiveRevision;
-        const chat = context.getCurrentChatId?.() ?? context.chatId;
-        const chatId = typeof chat === 'string' || typeof chat === 'number'
-            ? JSON.stringify([context.groupId || '', context.characterId ?? '', chat]) : '';
-        let readable = false;
-        const pictures = chatId ? await starmapChatGallery({ context, onRead: () => { readable = true; } }).catch(() => []) : [];
+        const chat = starMapChatIdentity(context);
+        const hasId = typeof chat === 'string' || typeof chat === 'number';
+        const chatId = hasId ? JSON.stringify([context.groupId || '', context.characterId ?? '', chat]) : '';
+        let status;
+        const pictures = await starmapChatGallery({ context, onRead: result => { status = result; } });
         const latest = globalThis.SillyTavern.getContext();
-        if (revision !== archiveRevision || chat !== (latest.getCurrentChatId?.() ?? latest.chatId)
-            || context.chat !== latest.chat) return;
-        if (!readable && chatId) return;
+        if (revision !== archiveRevision || chat !== starMapChatIdentity(latest)) return;
+        const sameChat = renderedStarMapChat === chat;
+        renderedStarMapChat = chat;
+        starMapStatus = status;
+        if (!status.available && sameChat) return;
         const role = context.groupId ? String(context.groupId) : currentChatRole();
         const available = new Set(pictures.map(image => image.src));
         for (const [src, selected] of state.selected) {
@@ -560,7 +539,12 @@ export async function mount() {
         archiveImages = pictures.map(image => ({ ...image, role: role || roleName(image.folder, 'starmap'),
             source: 'starmap', sourceLabel: sourceOptions.find(([id]) => id === 'starmap')?.[1] ?? '星航仪', kind: 'generated', chatId }));
         redrawIntake();
-        try { await intake?.archive(archiveImages, chatId || '@no-active-chat'); } finally { kickQueue(); }
+
+        const recorded = archiveImages;
+        void prepareIntake().then(source => {
+            if (revision === archiveRevision && status.available && chatId) return source.archive(recorded, chatId);
+        }).catch(intakeError);
+        kickQueue();
     }
 
     function renderIntake() {
@@ -654,9 +638,9 @@ export async function mount() {
         let empty = '';
         if (!total) {
             const sourceName = refs.source.selectedOptions[0].textContent;
-            empty = state.loading ? `正在读取${sourceName}图库…` : state.galleryIssue
+            empty = state.loading ? `正在读取${sourceName}图库…` : (refs.source.value !== 'starmap' && state.galleryIssue)
                 || (state.groups.size ? '没有匹配的图片，试试其他角色或搜索词。'
-                    : refs.source.value === 'starmap' ? '未读取到当前存档的星航仪图片。可以打开星航仪的「本存档画廊」后再刷新。'
+                    : refs.source.value === 'starmap' ? starMapReadNotice(starMapStatus)
                         : `${sourceName}图库里还没有图片。`);
         }
         refs.empty.textContent = empty;
@@ -1123,6 +1107,7 @@ export async function mount() {
                 !scanLegacy ? null : fetchGallery(undefined, AbortSignal.timeout(18_000)),
                 getSettings(),
                 settingsOnly ? null : request('/api/extensions/discover', { signal: AbortSignal.timeout(5_000) }),
+                settingsOnly ? null : updateArchive(),
             ]);
         } finally {
             state.loading = false;
@@ -1137,12 +1122,10 @@ export async function mount() {
             sourceOptions = installedImageSourceOptions(extensions.value);
             updateSourceOptions();
         }
-        if (!settingsOnly) void prepareIntake().then(updateArchive).catch(intakeError);
         if (gallery.status === 'fulfilled' && gallery.value) {
             const { images, failed } = gallery.value;
             legacyImages = images.filter(image => image.source !== 'starmap');
             loadedLegacy = !failed;
-            archiveImages = images.filter(image => image.source === 'starmap');
             updateSourceOptions();
             state.galleryIssue = failed ? `${failed} 个目录读取失败` : '';
             const chatRole = followChat && refs.folders.value === initialRole ? currentChatRole() : '';
@@ -2459,7 +2442,7 @@ export async function mount() {
     }
 
     actions.refresh.addEventListener('click', () => {
-        void prepareIntake().then(source => source.read({ reconnect: true })).then(updateArchive).catch(intakeError);
+        void prepareIntake().then(source => source.read({ reconnect: true })).catch(intakeError);
         void refresh({ forceScan: true });
     });
     actions['marked-queues'].addEventListener('click', openMarkedQueues);
@@ -2502,15 +2485,15 @@ export async function mount() {
     const context = globalThis.SillyTavern.getContext();
     const archiveChanged = () => {
         clearTimeout(archiveTimer);
-        archiveTimer = setTimeout(() => void prepareIntake().then(updateArchive).catch(intakeError), 300);
+        archiveTimer = setTimeout(() => void updateArchive().catch(intakeError), 300);
     };
-    for (const name of ['CHAT_CHANGED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'IMAGE_SWIPED', 'CHARACTER_MESSAGE_RENDERED']) {
+    for (const name of ['APP_READY', 'EXTENSION_SETTINGS_LOADED', 'CHAT_CHANGED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED', 'MESSAGE_SWIPED', 'IMAGE_SWIPED', 'CHARACTER_MESSAGE_RENDERED']) {
         if (context.eventTypes?.[name]) context.eventSource?.on(context.eventTypes[name], archiveChanged);
     }
     window.addEventListener(starMapImageEvent, event => { if (isStarPortNotice(event.detail)) archiveChanged(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { archiveChanged(); kickQueue(); } });
     main.addEventListener('close', kickQueue);
-    void prepareIntake().then(updateArchive).catch(intakeError);
+    void updateArchive().catch(intakeError);
 
     refs.source.addEventListener('change', () => {
         showMessage(refs.galleryNotice);

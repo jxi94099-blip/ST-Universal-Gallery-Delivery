@@ -1,4 +1,4 @@
-# 通用图库投递 1.0.1
+# 通用图库投递 1.0.2
 
 通用图库投递是可和旧版「图库投递」并存的 SillyTavern / Luker 扩展。从魔法棒打开「通用图库投递」，选择要发送的图片，再选 Discord 帖子。新扩展拥有独立的数据和跨设备同步口令，第一次使用需要在本扩展里配置帖子和 Webhook。
 
@@ -18,6 +18,8 @@ https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery
 浏览器直连发送装前端就够了。使用 VPS 发送、监听服务器成品目录或关页后按规则发送时，再安装配套的 VPS 服务端。
 
 ### VPS 服务端
+
+1.0.2 修复星绘在图库里的显示，只更新前端。已安装的 1.0.1 服务端可继续使用。
 
 **Luker 用 Git 安装（推荐）**
 
@@ -41,7 +43,7 @@ https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery
 
 ### 安装包
 
-- [前端扩展 ZIP](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-extension-1.0.1.zip)适合支持导入本地扩展包的客户端，也可以将包内文件夹放进第三方扩展目录。
+- [前端扩展 ZIP](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.2/universal-gallery-delivery-extension-1.0.2.zip)适合支持导入本地扩展包的客户端，也可以将包内文件夹放进第三方扩展目录。
 - [VPS 服务端 ZIP](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-vps-1.0.1.zip)用于手动安装或更新服务端。
 - [完整项目与服务端安装器](https://github.com/jxi94099-blip/ST-Universal-Gallery-Delivery/releases/download/v1.0.1/universal-gallery-delivery-1.0.1.zip)
 
