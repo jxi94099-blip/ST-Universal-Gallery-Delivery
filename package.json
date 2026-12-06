@@ -1,0 +1,17 @@
+{
+  "name": "st-universal-gallery-delivery",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "通用图库投递服务端",
+  "main": "server/universal-gallery-delivery/index.mjs",
+  "bin": {
+    "universal-gallery-delivery-install": "install-server.cjs"
+  },
+  "files": [
+    "install-server.cjs",
+    "manifest.json",
+    "client/universal-gallery-delivery/",
+    "server/universal-gallery-delivery/"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "display_name": "通用图库投递",
+  "loading_order": 100,
+  "js": "client/universal-gallery-delivery/index.js",
+  "css": "client/universal-gallery-delivery/style.css",
+  "author": "Codex",
+  "version": "1.0.0",
+  "auto_update": false
+}
